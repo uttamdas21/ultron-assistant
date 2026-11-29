@@ -10,7 +10,10 @@ export async function POST(req: Request) {
     const { message } = await req.json();
     let tasksText = "";
     try {
-      tasksText = fs.readFileSync(path.join(process.cwd(), "ultron-tasks.md"), "utf8");
+      tasksText = fs.readFileSync(
+        path.join(process.cwd(), "ultron-tasks.md"),
+        "utf8"
+      );
     } catch {}
 
     const response = await ai.models.generateContent({

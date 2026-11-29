@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
-import React from "react";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ultron AI Assistant",
-  description: "Personal AI Assistant powered by Gemini & ElevenLabs",
+  title: "ULTRON AI",
+  description: "Personal Assistant · Gemini + ElevenLabs",
 };
 
 export default function RootLayout({
   children,
-}: {
+}: Readonly<{
   children: React.ReactNode;
-}) {
+}>) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", backgroundColor: "#0b0f19", color: "#f8fafc" }}>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
