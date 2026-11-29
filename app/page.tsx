@@ -1,138 +1,155 @@
 "use client";
+
 import React, { useState } from "react";
 
-type Msg = { role: "user" | "ultron"; text: string };
+type ChatMessage = {
+  role: "user" | "assistant";
+  text: string;
+};
 
 export default function HomePage() {
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Msg[]>([
-    { role: "ultron", text: "Hey! I am Ultron. How can I help you today?" },
-  ]);
   const [loading, setLoading] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      role: "assistant",
+      text: "Hey! I am Ultron. How can I help you today?",
+    },
+  ]);
 
-  async function sendMessage(e: React.FormEvent) {
+  async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim() || loading) return;
+    const trimmed = input.trim();
+    if (!trimmed || loading) return;
 
-    const userText = input.trim();
+    setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
     setInput("");
-    setMessages((prev) => [...prev, { role: "user", text: userText }]);
     setLoading(true);
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userText }),
+        body: JSON.stringify({ message: trimmed }),
       });
       const data = await res.json();
-      const replyText = data.reply || data.error || "No response";
-      setMessages((prev) => [...prev, { role: "ultron", text: replyText }]);
-    } catch {
-      setMessages((prev) => [...prev, { role: "ultron", text: "Error contacting Ultron API." }]);
+      const replyText =
+        data?.reply ||
+        (data?.error ? JSON.stringify(data.error) : "No reply generated.");
+
+      setMessages((prev) => [...prev, { role: "assistant", text: replyText }]);
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", text: err?.message || "Request failed." },
+      ]);
     } finally {
       setLoading(false);
     }
   }
 
-  async function speakText(text: string) {
-    if (speaking) return;
-    setSpeaking(true);
+  async function handleSpeak(text: string, index: number) {
+    if (speakingIndex !== null) return;
+    setSpeakingIndex(index);
     try {
       const res = await fetch("/api/voice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
-      if (!res.ok) throw new Error("Voice failed");
+      if (!res.ok) {
+        const errText = await res.text();
+        alert(errText || "Voice synthesis failed.");
+        return;
+      }
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audio.onended = () => setSpeaking(false);
+      const audioUrl = URL.createObjectURL(blob);
+      const audio = new Audio(audioUrl);
+      audio.onended = () => {
+        URL.revokeObjectURL(audioUrl);
+        setSpeakingIndex(null);
+      };
+      audio.onerror = () => {
+        URL.revokeObjectURL(audioUrl);
+        setSpeakingIndex(null);
+      };
       await audio.play();
-    } catch {
-      setSpeaking(false);
+    } catch (err: any) {
+      alert(err?.message || "Unable to play voice.");
+      setSpeakingIndex(null);
+    } finally {
+      // keep speakingIndex reset handled by audio events or fallback
     }
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: 16, minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      <h1 style={{ fontSize: 24, marginBottom: 4 }}>ULTRON AI</h1>
-      <p style={{ color: "#94a3b8", fontSize: 13, marginTop: 0, marginBottom: 16 }}>
-        Personal Assistant • Gemini + ElevenLabs
-      </p>
+    <main className="min-h-screen bg-[#090d16] text-slate-100 flex flex-col justify-between p-4 max-w-2xl mx-auto">
+      <header className="py-3 border-b border-slate-800">
+        <h1 className="text-2xl font-bold tracking-wide text-white">
+          ULTRON AI
+        </h1>
+        <p className="text-xs text-slate-400">
+          Personal Assistant · Gemini + ElevenLabs
+        </p>
+      </header>
 
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10, overflowY: "auto", marginBottom: 16 }}>
-        {messages.map((m, idx) => (
+      <section className="flex-1 py-4 space-y-4 overflow-y-auto">
+        {messages.map((msg, idx) => (
           <div
             key={idx}
-            style={{
-              padding: 12,
-              borderRadius: 10,
-              backgroundColor: m.role === "user" ? "#1e293b" : "#111827",
-              border: "1px solid #1f2937",
-            }}
+            className={`rounded-xl p-4 border ${
+              msg.role === "assistant"
+                ? "bg-[#111827] border-slate-800"
+                : "bg-[#172033] border-slate-700"
+            }`}
           >
-            <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 4 }}>
-              {m.role === "user" ? "YOU" : "ULTRON"}
+            <div className="text-[11px] uppercase tracking-wider text-slate-400 mb-1">
+              {msg.role === "assistant" ? "ULTRON" : "YOU"}
             </div>
-            <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{m.text}</div>
-            {m.role === "ultron" && (
+            <div className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+              {msg.text}
+            </div>
+            {msg.role === "assistant" && (
               <button
                 type="button"
-                onClick={() => speakText(m.text)}
-                disabled={speaking}
-                style={{
-                  marginTop: 8,
-                  padding: "6px 12px",
-                  borderRadius: 6,
-                  border: "none",
-                  backgroundColor: "#2563eb",
-                  color: "#fff",
-                  fontSize: 12,
-                  cursor: "pointer",
-                }}
+                onClick={() => handleSpeak(msg.text, idx)}
+                disabled={speakingIndex === idx}
+                className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-medium"
               >
-                {speaking ? "Speaking..." : "🔊 Speak"}
+                <span>🔊</span>
+                <span>{speakingIndex === idx ? "Speaking..." : "Speak"}</span>
               </button>
             )}
           </div>
         ))}
-        {loading && <div style={{ color: "#94a3b8", fontSize: 13 }}>Ultron is thinking...</div>}
-      </div>
 
-      <form onSubmit={sendMessage} style={{ display: "flex", gap: 8 }}>
+        {loading && (
+          <div className="text-sm text-slate-400 px-1">
+            Ultron is thinking...
+          </div>
+        )}
+      </section>
+
+      <form
+        onSubmit={handleSend}
+        className="pt-3 pb-2 border-t border-slate-800 flex items-center gap-2"
+      >
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask Ultron anything..."
-          style={{
-            flex: 1,
-            padding: 12,
-            borderRadius: 8,
-            border: "1px solid #334155",
-            backgroundColor: "#0f172a",
-            color: "#f8fafc",
-          }}
+          className="flex-1 rounded-xl bg-[#111827] border border-slate-700 px-4 py-3 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500"
         />
         <button
           type="submit"
           disabled={loading}
-          style={{
-            padding: "12px 18px",
-            borderRadius: 8,
-            border: "none",
-            backgroundColor: "#16a34a",
-            color: "#fff",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
+          className="rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 px-5 py-3 text-sm font-semibold text-white"
         >
           Send
         </button>
       </form>
-    </div>
+    </main>
   );
 }
